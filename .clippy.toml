@@ -1,0 +1,10 @@
+cognitive-complexity-threshold = 15
+too-many-arguments-threshold = 6
+too-many-lines-threshold = 45
+type-complexity-threshold = 150
+disallowed-methods = [
+    { path = "std::option::Option::unwrap", reason = "Use pattern matching or propagate errors with `?`" },
+    { path = "std::result::Result::unwrap", reason = "Propagate errors using `?` or map to a domain error" },
+    { path = "std::option::Option::expect", reason = "Avoid panics in production paths; return a typed error" },
+    { path = "std::result::Result::expect", reason = "Avoid panics in production paths; return a typed error" },
+]
