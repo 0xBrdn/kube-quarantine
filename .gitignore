@@ -1,0 +1,37 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Environment and local configuration overrides
+.env
+.env.*
+!.env.example
+config.local.toml
+config.local.yaml
+
+# SQLite databases and WAL/SHM journal files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# macOS filesystem metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Editor and IDE directories
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# Temporary forensic captures, test logs, and VHS scratch files
+/forensics-dump/
+/tmp/
+*.log
+demo/*.mp4
