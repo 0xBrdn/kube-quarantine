@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-mod cli;
-mod config;
-mod error;
-mod telemetry;
-
 use clap::Parser;
-use cli::CliArgs;
-use config::AppConfig;
-use error::AppError;
+use kube_quarantine::{
+    cli::CliArgs, config::AppConfig, error::AppError, telemetry::logging::init_tracing,
+};
 use std::process::ExitCode;
-use telemetry::logging::init_tracing;
 use tokio::{runtime::Builder, signal};
 use tracing::{error, info};
 

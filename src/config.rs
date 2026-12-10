@@ -9,11 +9,11 @@ use serde::Deserialize;
 use std::{fs, net::SocketAddr, path::Path};
 
 #[derive(Debug, Clone)]
-pub(crate) struct AppConfig {
-    pub(crate) bind_addr: SocketAddr,
-    pub(crate) log_level: String,
-    pub(crate) log_format: LogFormat,
-    pub(crate) dry_run: bool,
+pub struct AppConfig {
+    pub bind_addr: SocketAddr,
+    pub log_level: String,
+    pub log_format: LogFormat,
+    pub dry_run: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -24,7 +24,12 @@ struct FileConfig {
 }
 
 impl AppConfig {
-    pub(crate) fn load(args: &CliArgs) -> Result<Self, AppError> {
+    /// Loads configuration from CLI flags, environment variables, and an optional YAML file.
+    ///
+    /// # Errors
+    /// Returns [`AppError::Config`] if the configuration file cannot be read, contains invalid
+    /// YAML, or defines an unparseable socket bind address.
+    pub fn load(args: &CliArgs) -> Result<Self, AppError> {
         let file_cfg = load_optional_file(&args.config)?;
 
         let raw_addr = file_cfg.bind_addr.as_deref().unwrap_or(&args.bind_addr);
