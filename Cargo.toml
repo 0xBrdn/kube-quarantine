@@ -10,7 +10,16 @@ keywords = ["kubernetes", "security", "wazuh", "quarantine", "incident-response"
 categories = ["network-programming", "command-line-utilities"]
 publish = false
 
+[lib]
+name = "kube_quarantine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kube-quarantine"
+path = "src/main.rs"
+
 [dependencies]
+jiff = { version = "0.2", features = ["serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -19,6 +28,7 @@ thiserror = "2.0"
 tokio = { version = "1.44", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+uuid = { version = "1.16", features = ["v7", "serde"] }
 
 [lints.rust]
 unsafe_code = "forbid"

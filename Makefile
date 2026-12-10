@@ -10,7 +10,7 @@ release:
 	cargo build --release
 
 test:
-	cargo test --bins --tests -- --skip e2e_
+	cargo test --lib --bins --tests -- --skip e2e_
 
 test-e2e:
 	cargo test --test e2e_kind_test -- --nocapture
