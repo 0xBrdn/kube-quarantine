@@ -2,6 +2,8 @@ cognitive-complexity-threshold = 15
 too-many-arguments-threshold = 6
 too-many-lines-threshold = 45
 type-complexity-threshold = 150
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
 disallowed-methods = [
     { path = "std::option::Option::unwrap", reason = "Use pattern matching or propagate errors with `?`" },
     { path = "std::result::Result::unwrap", reason = "Propagate errors using `?` or map to a domain error" },
