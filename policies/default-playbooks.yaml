@@ -1,0 +1,51 @@
+api_version: quarantine.security/v1alpha1
+guards:
+  dry_run: false
+  protected_namespaces:
+    - monitoring
+    - ingress-nginx
+  circuit_breaker_max_isolations: 10
+  circuit_breaker_window_seconds: 300
+rules:
+  - name: critical-container-escape-or-rootkit
+    description: Isolate immediately, capture forensic bundle, and roll out clean pod replica on level 15 alerts
+    priority: 200
+    match:
+      min_level: 15
+      rule_groups:
+        - attack
+        - rootkit
+        - docker
+    action:
+      type: terminate_and_rollout
+      ttl_seconds: 14400
+      forensic_tail_lines: 1000
+
+  - name: critical-reverse-shell-forensic-isolation
+    description: Capture container logs and apply strict NetworkPolicy on level 14 execution or credential access alerts
+    priority: 150
+    match:
+      min_level: 14
+    action:
+      type: forensic_snapshot_and_isolate
+      ttl_seconds: 14400
+      forensic_tail_lines: 500
+
+  - name: high-severity-network-quarantine
+    description: Apply NetworkPolicy isolation for high-severity Wazuh alerts (levels 12-13)
+    priority: 100
+    match:
+      min_level: 12
+      max_level: 13
+    action:
+      type: network_isolate
+      ttl_seconds: 7200
+
+  - name: medium-severity-audit-observation
+    description: Record audit telemetry without mutating cluster network state for levels 8-11
+    priority: 50
+    match:
+      min_level: 8
+      max_level: 11
+    action:
+      type: audit_only
