@@ -18,6 +18,9 @@ pub enum AppError {
     #[error("domain invariant violated: {0}")]
     Domain(#[from] DomainError),
 
+    #[error("policy error: {0}")]
+    Policy(#[from] PolicyError),
+
     #[error("i/o error: {0}")]
     Io(#[from] io::Error),
 }
@@ -50,4 +53,16 @@ pub enum DomainError {
 
     #[error("operator identity cannot be empty")]
     EmptyOperator,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum PolicyError {
+    #[error("failed to read playbook file '{path}': {reason}")]
+    Io { path: String, reason: String },
+
+    #[error("invalid YAML syntax in playbook: {0}")]
+    YamlSyntax(String),
+
+    #[error("semantic validation failed for playbook: {0}")]
+    Validation(String),
 }
