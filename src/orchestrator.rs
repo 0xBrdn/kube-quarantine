@@ -34,6 +34,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::{Semaphore, mpsc};
+use tracing::warn;
 
 /// Outbound event emitted asynchronously after incident state transitions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,7 +225,7 @@ where
                 })
             }
             Err(err) => {
-                self.rollback_failed_incident(&mut incident, &err.to_string(), now)
+                self.rollback_failed_incident(&mut incident, target, &err.to_string(), now)
                     .await;
                 Err(AppError::K8s(err))
             }
@@ -270,7 +271,7 @@ where
 
         match decision.effective_action {
             RemediationAction::AuditOnly => {
-                self.record_audit_only(incident, now).await;
+                self.record_audit_only(incident, now).await?;
                 Ok(None)
             }
             RemediationAction::NetworkIsolate => {
@@ -298,14 +299,21 @@ where
         }
     }
 
-    async fn record_audit_only(&self, incident: &Incident, now: Timestamp) {
+    async fn record_audit_only(&self, incident: &Incident, now: Timestamp) -> Result<(), K8sError> {
         let audit = AuditEntry {
             timestamp: now,
             actor: "policy-engine".to_owned(),
             event: "audit_only_recorded".to_owned(),
             detail: Some(format!("policy={}", incident.policy_name)),
         };
-        let _ = self.store.update_incident(incident, &audit).await;
+        self.store
+            .update_incident(incident, &audit)
+            .await
+            .map_err(|e| K8sError::Api {
+                operation: "record_audit_only",
+                status_code: None,
+                message: e.to_string(),
+            })
     }
 
     async fn evict_and_audit(
@@ -321,8 +329,14 @@ where
             event: "pod_evicted".to_owned(),
             detail: Some("controlled PDB-aware eviction completed".to_owned()),
         };
-        let _ = self.store.update_incident(incident, &audit).await;
-        Ok(())
+        self.store
+            .update_incident(incident, &audit)
+            .await
+            .map_err(|e| K8sError::Api {
+                operation: "persist_eviction_audit",
+                status_code: None,
+                message: e.to_string(),
+            })
     }
 
     async fn capture_and_store_forensics(
@@ -380,6 +394,16 @@ where
         )
         .await?;
 
+        self.persist_isolated_incident(incident, policy_name, now)
+            .await
+    }
+
+    async fn persist_isolated_incident(
+        &self,
+        incident: &mut Incident,
+        policy_name: String,
+        now: Timestamp,
+    ) -> Result<(), K8sError> {
         incident
             .mark_isolated(Some(policy_name), now)
             .map_err(|e| K8sError::Api {
@@ -387,7 +411,16 @@ where
                 status_code: None,
                 message: e.to_string(),
             })?;
-        let audit = incident.audit_trail[incident.audit_trail.len() - 1].clone();
+        let audit = incident
+            .audit_trail
+            .last()
+            .cloned()
+            .unwrap_or_else(|| AuditEntry {
+                timestamp: now,
+                actor: "orchestrator".to_owned(),
+                event: "incident_isolated".to_owned(),
+                detail: None,
+            });
         self.store
             .update_incident(incident, &audit)
             .await
@@ -401,12 +434,55 @@ where
     async fn rollback_failed_incident(
         &self,
         incident: &mut Incident,
+        target: &ResolvedPod,
         reason: &str,
         now: Timestamp,
     ) {
-        if incident.mark_failed(reason, now).is_ok() {
-            let audit = incident.audit_trail[incident.audit_trail.len() - 1].clone();
-            let _ = self.store.update_incident(incident, &audit).await;
+        if let Some(ref policy_name) = incident.network_policy_name
+            && let Err(err) =
+                remove_isolation_policy(self.k8s.as_ref(), &target.namespace, policy_name).await
+        {
+            warn!(
+                incident_id = %incident.id,
+                policy_name,
+                error = %err,
+                "failed to remove isolation policy during rollback"
+            );
+        }
+
+        if let Err(err) = clear_quarantine_labels(
+            self.k8s.as_ref(),
+            &target.namespace,
+            &target.pod_name,
+            "orchestrator-rollback",
+        )
+        .await
+        {
+            warn!(
+                incident_id = %incident.id,
+                pod = %target.pod_name,
+                error = %err,
+                "failed to clear quarantine labels during rollback"
+            );
+        }
+
+        if let Err(err) = incident.mark_failed(reason, now) {
+            warn!(
+                incident_id = %incident.id,
+                error = %err,
+                "failed to transition incident to Failed state"
+            );
+            return;
+        }
+
+        if let Some(audit) = incident.audit_trail.last().cloned()
+            && let Err(err) = self.store.update_incident(incident, &audit).await
+        {
+            warn!(
+                incident_id = %incident.id,
+                error = %err,
+                "failed to persist Failed incident state"
+            );
         }
     }
 
@@ -440,7 +516,11 @@ where
         .await?;
 
         incident.release(operator, reason, now)?;
-        let audit = incident.audit_trail[incident.audit_trail.len() - 1].clone();
+        let audit = incident
+            .audit_trail
+            .last()
+            .cloned()
+            .ok_or_else(|| AppError::Config("missing audit trail on release".to_owned()))?;
         self.store.update_incident(&incident, &audit).await?;
         self.emit_notification(&incident, "incident_released");
         Ok(incident)
@@ -473,7 +553,11 @@ where
         .await?;
 
         incident.expire(now)?;
-        let audit = incident.audit_trail[incident.audit_trail.len() - 1].clone();
+        let audit = incident
+            .audit_trail
+            .last()
+            .cloned()
+            .ok_or_else(|| AppError::Config("missing audit trail on expiry".to_owned()))?;
         self.store.update_incident(&incident, &audit).await?;
         self.emit_notification(&incident, "incident_expired");
         Ok(incident)
