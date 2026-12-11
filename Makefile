@@ -38,3 +38,9 @@ kind-down:
 
 clean:
 	cargo clean
+
+docker-build:
+	docker build -t kube-quarantine:local .
+
+docker-scan: docker-build
+	trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed kube-quarantine:local
