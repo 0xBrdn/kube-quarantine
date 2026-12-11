@@ -63,5 +63,6 @@ print_stderr = "deny"
 module_name_repetitions = "allow"
 
 [dev-dependencies]
+wiremock = "0.6"
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }
