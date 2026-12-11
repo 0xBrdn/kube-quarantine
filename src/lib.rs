@@ -10,3 +10,4 @@ pub mod policy;
 pub mod store;
 pub mod telemetry;
 pub mod wazuh;
+pub mod worker;
