@@ -30,6 +30,7 @@ struct MockState {
     logs: HashMap<(String, String, String), String>,
     events: HashMap<(String, String), Vec<Event>>,
     evictions: Vec<(String, String)>,
+    eviction_rejections: HashMap<(String, String), String>,
 }
 
 /// Thread-safe in-memory implementation of [`K8sClient`] for fast deterministic tests.
@@ -83,6 +84,15 @@ impl MockK8sClient {
                 .entry((ns.to_owned(), pod.to_owned()))
                 .or_default()
                 .push(evt);
+        }
+    }
+
+    /// Makes `evict_pod` fail for the given pod, like a `PodDisruptionBudget` rejection (HTTP 429).
+    pub(crate) fn reject_eviction(&self, ns: &str, pod: &str, message: &str) {
+        if let Ok(mut guard) = self.state.lock() {
+            guard
+                .eviction_rejections
+                .insert((ns.to_owned(), pod.to_owned()), message.to_owned());
         }
     }
 
@@ -236,6 +246,13 @@ impl K8sClient for MockK8sClient {
     ) -> Result<(), K8sError> {
         let mut guard = self.state.lock().map_err(|_| lock_err("evict_pod"))?;
         let key = (namespace.to_string(), name.to_string());
+        if let Some(message) = guard.eviction_rejections.get(&key) {
+            return Err(K8sError::Api {
+                operation: "evict_pod",
+                status_code: Some(429),
+                message: message.clone(),
+            });
+        }
         if guard.pods.remove(&key).is_none() {
             return Err(K8sError::PodNotFound(format!("{namespace}/{name}")));
         }

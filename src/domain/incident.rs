@@ -133,7 +133,10 @@ impl Incident {
         network_policy_name: Option<String>,
         now: Timestamp,
     ) -> Result<(), DomainError> {
-        if self.status != IncidentStatus::Pending {
+        if !matches!(
+            self.status,
+            IncidentStatus::Pending | IncidentStatus::Isolated
+        ) {
             return Err(DomainError::InvalidStateTransition {
                 from: self.status.as_str(),
                 to: IncidentStatus::Isolated.as_str(),
@@ -245,12 +248,16 @@ impl Incident {
         Ok(())
     }
 
-    /// Transitions `Pending` -> `Failed` when Kubernetes enforcement fails irrecoverably.
+    /// Transitions `Pending | Isolated` -> `Failed` when Kubernetes enforcement fails irrecoverably.
+    ///
+    /// An `Isolated` incident can still fail afterwards (e.g. the eviction step of
+    /// `TerminateAndRollout` is rejected), in which case the orchestrator rolls back the
+    /// isolation and the incident must end up `Failed` with a recorded reason.
     ///
     /// # Errors
-    /// Returns [`DomainError::InvalidStateTransition`] if the incident is not `Pending`.
+    /// Returns [`DomainError::InvalidStateTransition`] if the incident is already closed.
     pub fn mark_failed(&mut self, reason: &str, now: Timestamp) -> Result<(), DomainError> {
-        if self.status != IncidentStatus::Pending {
+        if !self.status.is_active() {
             return Err(DomainError::InvalidStateTransition {
                 from: self.status.as_str(),
                 to: IncidentStatus::Failed.as_str(),
@@ -259,6 +266,8 @@ impl Incident {
 
         self.status = IncidentStatus::Failed;
         self.failure_reason = Some(reason.to_owned());
+        // The orchestrator removes the NetworkPolicy during rollback.
+        self.network_policy_name = None;
         self.updated_at = now;
         self.audit_trail.push(AuditEntry {
             timestamp: now,
@@ -365,6 +374,29 @@ mod tests {
         assert_eq!(
             incident.release("alice", "   ", t0),
             Err(DomainError::EmptyReleaseReason)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn marks_isolated_incident_as_failed_and_clears_policy_name() -> Result<(), DomainError> {
+        let t0 = Timestamp::now();
+        let mut incident = build_pending_incident(t0)?;
+        incident.mark_isolated(Some("kq-isolate-1".to_owned()), t0)?;
+
+        incident.mark_failed("eviction rejected", t0 + SignedDuration::from_secs(1))?;
+        assert_eq!(incident.status, IncidentStatus::Failed);
+        assert_eq!(
+            incident.failure_reason.as_deref(),
+            Some("eviction rejected")
+        );
+        assert_eq!(incident.network_policy_name, None);
+        assert_eq!(
+            incident.mark_failed("again", t0),
+            Err(DomainError::InvalidStateTransition {
+                from: "failed",
+                to: "failed",
+            })
         );
         Ok(())
     }
