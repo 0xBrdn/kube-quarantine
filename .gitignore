@@ -34,4 +34,4 @@ config.local.yaml
 /forensics-dump/
 /tmp/
 *.log
-demo/*.mp4
+demo/*.mp4__pycache__/
