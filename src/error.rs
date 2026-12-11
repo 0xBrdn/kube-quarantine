@@ -24,6 +24,9 @@ pub enum AppError {
     #[error("persistence store error: {0}")]
     Store(#[from] StoreError),
 
+    #[error("kubernetes error: {0}")]
+    K8s(#[from] K8sError),
+
     #[error("i/o error: {0}")]
     Io(#[from] io::Error),
 }
@@ -86,4 +89,45 @@ pub enum StoreError {
         column: &'static str,
         reason: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum K8sError {
+    #[error("kubernetes client initialization failed: {0}")]
+    ClientInit(String),
+
+    #[error("kubernetes API error during '{operation}' (status {status_code:?}): {message}")]
+    Api {
+        operation: &'static str,
+        status_code: Option<u16>,
+        message: String,
+    },
+
+    #[error("target pod not found: {0}")]
+    PodNotFound(String),
+
+    #[error("ambiguous pod match for '{selector}': matched {count} pods")]
+    AmbiguousPodMatch { selector: String, count: usize },
+
+    #[error("pod '{namespace}/{pod}' cannot be evicted safely: {reason}")]
+    UnsafeEviction {
+        namespace: String,
+        pod: String,
+        reason: String,
+    },
+}
+
+impl K8sError {
+    #[must_use]
+    pub const fn is_transient(&self) -> bool {
+        match self {
+            Self::Api { status_code, .. } => {
+                matches!(status_code, None | Some(408 | 429 | 500 | 502 | 503 | 504))
+            }
+            Self::ClientInit(_)
+            | Self::PodNotFound(_)
+            | Self::AmbiguousPodMatch { .. }
+            | Self::UnsafeEviction { .. } => false,
+        }
+    }
 }
