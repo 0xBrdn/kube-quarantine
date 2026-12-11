@@ -60,3 +60,7 @@ dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
 module_name_repetitions = "allow"
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
