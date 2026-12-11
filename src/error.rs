@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+use crate::wazuh::signature::SignatureError;
 use std::io;
 use thiserror::Error;
 
@@ -11,11 +12,26 @@ pub enum AppError {
     #[error("telemetry initialization failed: {0}")]
     Telemetry(String),
 
+    #[error("authentication error: {0}")]
+    Auth(#[from] AuthError),
+
     #[error("domain invariant violated: {0}")]
     Domain(#[from] DomainError),
 
     #[error("i/o error: {0}")]
     Io(#[from] io::Error),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum AuthError {
+    #[error("missing bearer authorization header")]
+    MissingBearerToken,
+
+    #[error("invalid bearer token")]
+    InvalidBearerToken,
+
+    #[error(transparent)]
+    Signature(#[from] SignatureError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
