@@ -12,6 +12,25 @@ env:
   RUSTFLAGS: "-Dwarnings"
 
 jobs:
+  commit-hygiene:
+    name: Enforce Imperative Commit Messages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Reject conventional commit prefixes
+        run: |
+          RANGE="${{ github.event.pull_request.base.sha || 'HEAD~1' }}..HEAD"
+          BAD=$(git log --format="%h %s" "$RANGE" 2>/dev/null | grep -E '^[0-9a-f]+ (feat|fix|chore|docs|refactor|test|ci|build|style|perf)(\(.+\))?:' || true)
+          if [ -n "$BAD" ]; then
+            echo "Conventional commit prefixes are forbidden:"
+            echo "$BAD"
+            exit 1
+          fi
+
   rust-quality-and-tests:
     name: Format, Clippy, Tests & Supply Chain
     runs-on: ubuntu-latest
@@ -68,13 +87,19 @@ jobs:
           python3 -m json.tool deploy/demo-scenarios/alert-ssh-bruteforce.json > /dev/null
           python3 -m json.tool deploy/demo-scenarios/alert-reverse-shell.json > /dev/null
 
-  container-build-and-scan:
-    name: Build Distroless Image & Trivy Scan
+  container-and-e2e-kind:
+    name: Distroless Image, Trivy Scan & KinD E2E
     runs-on: ubuntu-latest
-    needs: [rust-quality-and-tests]
+    needs: [rust-quality-and-tests, helm-and-python-checks]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -99,3 +124,41 @@ jobs:
           exit-code: "1"
           ignore-unfixed: true
           severity: HIGH,CRITICAL
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.1
+
+      - name: Create KinD cluster
+        uses: helm/kind-action@v1.12.0
+        with:
+          cluster_name: kq-ci
+
+      - name: Load image and deploy Helm chart into KinD
+        run: |
+          kind load docker-image kube-quarantine:ci --name kq-ci
+          kubectl create namespace kube-quarantine-system
+          kubectl -n kube-quarantine-system create secret generic kube-quarantine-secrets \
+            --from-literal=WAZUH_HMAC_SECRET="kind-e2e-wazuh-hmac-secret" \
+            --from-literal=API_BEARER_TOKEN="kind-e2e-operator-token"
+          helm install kube-quarantine charts/kube-quarantine \
+            --namespace kube-quarantine-system \
+            --set image.repository=kube-quarantine \
+            --set image.tag=ci \
+            --set image.pullPolicy=IfNotPresent \
+            --set persistence.enabled=false \
+            --set networkPolicy.enabled=false \
+            --wait --timeout 120s
+
+      - name: Run KinD end-to-end quarantine tests
+        env:
+          KQ_E2E_URL: "http://127.0.0.1:18080"
+          KQ_E2E_API_TOKEN: "kind-e2e-operator-token"
+          KQ_E2E_HMAC_SECRET: "kind-e2e-wazuh-hmac-secret"
+        run: |
+          kubectl -n kube-quarantine-system port-forward svc/kube-quarantine 18080:8080 &
+          PF_PID=$!
+          trap "kill $PF_PID || true" EXIT
+          sleep 3
+          cargo test --test e2e_kind_test -- --nocapture
