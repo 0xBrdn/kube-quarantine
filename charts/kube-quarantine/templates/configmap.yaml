@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kube-quarantine.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kube-quarantine.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    bind_addr: {{ .Values.config.bindAddr | quote }}
+    log_level: {{ .Values.config.logLevel | quote }}
+    log_format: {{ .Values.config.logFormat | quote }}
+    dry_run: {{ .Values.config.dryRun }}
+    database_path: "{{ .Values.persistence.mountPath }}/{{ .Values.persistence.dbFileName }}"
+    playbooks_path: "/etc/kube-quarantine/playbooks.yaml"
+    dedup_window_seconds: {{ .Values.config.dedupWindowSeconds }}
+    default_ttl_seconds: {{ .Values.config.defaultTtlSeconds }}
+    reconcile_interval_seconds: {{ .Values.config.reconcileIntervalSeconds }}
+    reaper_interval_seconds: {{ .Values.config.reaperIntervalSeconds }}
+    max_concurrent_k8s_ops: {{ .Values.config.maxConcurrentK8sOps }}
+    pod_cidrs:
+      {{- range .Values.config.podCidrs }}
+      - {{ . | quote }}
+      {{- end }}
+    {{- if .Values.config.collectorEgress.enabled }}
+    collector_egress:
+      {{- if .Values.config.collectorEgress.cidr }}
+      cidr: {{ .Values.config.collectorEgress.cidr | quote }}
+      {{- end }}
+      {{- if .Values.config.collectorEgress.namespace }}
+      namespace: {{ .Values.config.collectorEgress.namespace | quote }}
+      {{- end }}
+      port: {{ .Values.config.collectorEgress.port }}
+      protocol: {{ .Values.config.collectorEgress.protocol | quote }}
+    {{- end }}
+  playbooks.yaml: |
+    {{- .Values.playbooks.inlineYaml | nindent 4 }}
