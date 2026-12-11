@@ -21,6 +21,9 @@ pub enum AppError {
     #[error("policy error: {0}")]
     Policy(#[from] PolicyError),
 
+    #[error("persistence store error: {0}")]
+    Store(#[from] StoreError),
+
     #[error("i/o error: {0}")]
     Io(#[from] io::Error),
 }
@@ -65,4 +68,22 @@ pub enum PolicyError {
 
     #[error("semantic validation failed for playbook: {0}")]
     Validation(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum StoreError {
+    #[error("database connection or query failed: {0}")]
+    Database(String),
+
+    #[error("database migration failed: {0}")]
+    Migration(String),
+
+    #[error("incident '{0}' not found")]
+    IncidentNotFound(String),
+
+    #[error("stored data corruption in column '{column}': {reason}")]
+    CorruptData {
+        column: &'static str,
+        reason: String,
+    },
 }
