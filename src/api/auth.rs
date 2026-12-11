@@ -70,7 +70,12 @@ pub async fn require_bearer_auth(
     req: Request,
     next: Next,
 ) -> Response {
-    let instance = req.uri().path().to_owned();
+    let raw_path = req.uri().path();
+    let instance = if raw_path.starts_with("/api/v1") {
+        raw_path.to_owned()
+    } else {
+        format!("/api/v1{raw_path}")
+    };
     let header_val = req
         .headers()
         .get(header::AUTHORIZATION)
