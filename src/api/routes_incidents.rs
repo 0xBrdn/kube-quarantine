@@ -159,7 +159,12 @@ where
         )
         .await
     {
-        Ok(incident) => (StatusCode::OK, Json(incident)).into_response(),
+        Ok(incident) => {
+            state
+                .metrics
+                .dec_active_isolated_pods(incident.namespace.as_str());
+            (StatusCode::OK, Json(incident)).into_response()
+        }
         Err(err) => ProblemDetails::from_app_error(&err)
             .with_instance(instance)
             .into_response(),

@@ -8,7 +8,9 @@ use crate::{
         incident::{Incident, IncidentStatus},
     },
     k8s::client::K8sClient,
+    orchestrator::IngestionOutcome,
     store::repository::IncidentRepository,
+    telemetry::metrics::MetricsRegistry,
 };
 use axum::{
     Json,
@@ -19,6 +21,7 @@ use axum::{
 };
 use jiff::Timestamp;
 use serde::Serialize;
+use std::time::{Duration, Instant};
 
 const WAZUH_SIGNATURE_HEADER: &str = "x-wazuh-signature";
 const REQUEST_ID_HEADER: &str = "x-request-id";
@@ -61,6 +64,7 @@ where
     R: IncidentRepository + 'static,
     K: K8sClient + 'static,
 {
+    let started = Instant::now();
     let request_id = extract_header(&headers, REQUEST_ID_HEADER).unwrap_or("none");
     let signature = extract_header(&headers, WAZUH_SIGNATURE_HEADER);
 
@@ -76,6 +80,7 @@ where
         .await
     {
         Ok(outcome) => {
+            record_ingestion_metrics(&state.metrics, &outcome, started.elapsed());
             let status = if outcome.deduplicated {
                 StatusCode::ACCEPTED
             } else {
@@ -91,6 +96,31 @@ where
         Err(err) => ProblemDetails::from_app_error(&err)
             .with_instance(ALERT_ROUTE_PATH)
             .into_response(),
+    }
+}
+
+fn record_ingestion_metrics(
+    metrics: &MetricsRegistry,
+    outcome: &IngestionOutcome,
+    elapsed: Duration,
+) {
+    metrics.observe_remediation_duration_seconds(elapsed.as_secs_f64());
+    metrics.record_alert_received(
+        outcome.incident.severity.as_str(),
+        outcome.incident.rule_id.as_str(),
+    );
+    let outcome_label = if outcome.deduplicated {
+        "deduplicated"
+    } else {
+        "applied"
+    };
+    metrics.record_quarantine_action(
+        outcome.incident.namespace.as_str(),
+        outcome.incident.action.as_str(),
+        outcome_label,
+    );
+    if !outcome.deduplicated && outcome.incident.status == IncidentStatus::Isolated {
+        metrics.inc_active_isolated_pods(outcome.incident.namespace.as_str());
     }
 }
 

@@ -2,7 +2,7 @@
 
 use crate::{
     api::auth::BearerAuthConfig, orchestrator::QuarantineOrchestrator,
-    policy::loader::PlaybookStore,
+    policy::loader::PlaybookStore, telemetry::metrics::MetricsRegistry,
 };
 use std::{fmt, sync::Arc};
 
@@ -13,6 +13,7 @@ pub struct AppState<R, K> {
     pub playbooks: Arc<PlaybookStore>,
     pub orchestrator: Arc<QuarantineOrchestrator<R, K>>,
     pub bearer_auth: BearerAuthConfig,
+    pub metrics: Arc<MetricsRegistry>,
 }
 
 impl<R, K> fmt::Debug for AppState<R, K> {
@@ -31,6 +32,7 @@ impl<R, K> Clone for AppState<R, K> {
             playbooks: Arc::clone(&self.playbooks),
             orchestrator: Arc::clone(&self.orchestrator),
             bearer_auth: self.bearer_auth.clone(),
+            metrics: Arc::clone(&self.metrics),
         }
     }
 }
