@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: kube-quarantine
+description: Automated Kubernetes pod quarantine and forensic containment engine triggered by Wazuh security alerts
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - security
+  - wazuh
+  - quarantine
+  - networkpolicy
+  - incident-response
+maintainers:
+  - name: kube-quarantine maintainers
