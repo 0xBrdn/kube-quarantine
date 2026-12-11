@@ -1,0 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Add inside <ossec_config> in /var/ossec/etc/ossec.conf on Wazuh Manager -->
+<integration>
+  <name>custom-kube-quarantine.py</name>
+  <hook_url>http://kube-quarantine.kube-quarantine-system.svc.cluster.local:8080/api/v1/alerts/wazuh</hook_url>
+  <api_key>REPLACE_WITH_KQ_API_TOKEN</api_key>
+  <level>7</level>
+  <alert_format>json</alert_format>
+  <options>{"hmac_secret": "REPLACE_WITH_KQ_WAZUH_HMAC_SECRET"}</options>
+</integration>
